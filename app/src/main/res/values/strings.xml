@@ -53,4 +53,20 @@
     <string name="perm_allow_next">Allow Next</string>
     <string name="notification_channel_name">Live Location Beacon</string>
     <string name="notification_channel_desc">Shows active Starlight location sharing status.</string>
+    <string name="tab_history">History</string>
+    <string name="history_title">Location Timeline</string>
+    <string name="search_history_hint">Search place, area, or date…</string>
+    <string name="export_json">JSON</string>
+    <string name="export_gpx">GPX</string>
+    <string name="clear_history">Clear</string>
+    <string name="clear_history_title">Clear Location History?</string>
+    <string name="clear_history_body">Delete saved history points and stay visits from this device. You can clear only the selected day or all 7 days.</string>
+    <string name="clear_this_day">Clear Day</string>
+    <string name="clear_all_days">Clear All 7 Days</string>
+    <string name="cancel">Cancel</string>
+    <string name="no_history_day">No history recorded for this day yet</string>
+    <string name="no_history_hint">Start live sharing in the Share tab to automatically save routes and stay times.</string>
+    <string name="no_search_matches">No matching places found in last 7 days</string>
+    <string name="export_empty">No history points available to export yet.</string>
+    <string name="history_cleared">Location history cleared</string>
 </resources>

@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -74,8 +75,11 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.auth.performSignOut
 import com.example.data.AppTab
+import com.example.data.HistoryDateUtils
 import com.example.data.LocalPrefsStore
+import com.example.data.LocationHistoryStore
 import com.example.data.LocationTracker
+import com.example.data.ReverseGeocoder
 import com.example.data.StarlightRepository
 import com.example.ui.components.BackgroundPermissionsDialog
 import com.example.ui.components.MapSideControls
@@ -115,6 +119,8 @@ fun StarlightApp(
                     repository = StarlightRepository(db),
                     prefsStore = LocalPrefsStore(app),
                     locationTracker = LocationTracker(app),
+                    historyStore = LocationHistoryStore.getInstance(app),
+                    reverseGeocoder = ReverseGeocoder.getInstance(app),
                     currentUserId = currentUser.uid
                 )
             }
@@ -125,8 +131,8 @@ fun StarlightApp(
     val recentCodesState by viewModel.recentCodesState.collectAsStateWithLifecycle()
     var showAccountMenu by remember { mutableStateOf(false) }
     var showPermissionsDialog by remember { mutableStateOf(false) }
+    var showClearHistoryDialog by remember { mutableStateOf(false) }
 
-    // Refresh permission statuses whenever returning from Android settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -181,23 +187,41 @@ fun StarlightApp(
     }
 
     val copiedMessage = stringResource(R.string.code_copied)
+    val exportEmptyMessage = stringResource(R.string.export_empty)
+    val clearedMessage = stringResource(R.string.history_cleared)
+
+    val showHistoryOnMap = state.activeTab == AppTab.HISTORY
+    val mapHistoryPoints = if (showHistoryOnMap) state.selectedDayPoints else emptyList()
+    val mapHistoryStops = if (showHistoryOnMap) {
+        if (state.historySearchQuery.isNotBlank()) state.filteredAllVisits else state.selectedDayVisits
+    } else {
+        emptyList()
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B1528))
+            .background(Color(0xFF081224))
     ) {
         // Full-screen interactive Starlight Map
         StarlightMapView(
             layer = state.mapLayer,
+            activeTab = state.activeTab,
             position = state.activeMapPosition,
             codeLabel = state.activeMapCode,
             isLive = state.activeMapLive,
             trail = state.activeTrail,
+            historyPoints = mapHistoryPoints,
+            historyStops = mapHistoryStops,
+            historyFitToken = state.historyFitToken,
+            focusedStopToken = state.focusedStopToken,
             centerCommandToken = state.centerCommandToken,
             zoomInCommandToken = state.zoomInCommandToken,
             zoomOutCommandToken = state.zoomOutCommandToken,
-            modifier = Modifier.fillMaxSize()
+            onStopMarkerClicked = viewModel::onMapStopClicked,
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(0f)
         )
 
         // Top floating header + Viewer search bar
@@ -207,7 +231,8 @@ fun StarlightApp(
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .widthIn(max = 560.dp)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .zIndex(3f),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -325,36 +350,55 @@ fun StarlightApp(
             }
         }
 
-        // Right-side map layer & zoom controls
+        // Right-side map layer, zoom & center controls anchored safely below top bar
+        // so bottom Day Selector and History Timeline sheets never cover or block taps.
+        val controlsTopPadding = if (state.activeTab == AppTab.TRACK) 186.dp else 72.dp
         MapSideControls(
             currentLayer = state.mapLayer,
-            hasMarker = state.activeMapPosition != null,
+            hasMarker = state.activeMapPosition != null || mapHistoryPoints.isNotEmpty() || mapHistoryStops.isNotEmpty(),
             onCycleLayer = viewModel::cycleMapLayer,
             onCenter = viewModel::requestCenterOnDevice,
             onZoomIn = viewModel::requestZoomIn,
             onZoomOut = viewModel::requestZoomOut,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 14.dp, bottom = 150.dp)
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = controlsTopPadding, end = 12.dp)
+                .zIndex(4f)
         )
 
-        // Bottom stacked telemetry card + floating tab bar
+        // Bottom stacked Day Selector Bar + active telemetry/history sheet + floating tab bar
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .align(Alignment.BottomCenter)
                 .imePadding()
+                .zIndex(3f)
         ) {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             ) { data ->
                 Snackbar(
                     snackbarData = data,
                     containerColor = Color(0xEE0F172A),
                     contentColor = InkPrimary,
                     shape = RoundedCornerShape(14.dp)
+                )
+            }
+
+            // Horizontally scrollable Day Selector pill bar (Today .. 7 Days Ago)
+            AnimatedVisibility(
+                visible = state.activeTab != AppTab.TRACK,
+                enter = fadeIn() + slideInVertically { it / 2 },
+                exit = fadeOut() + slideOutVertically { it / 2 }
+            ) {
+                DaySelectorBar(
+                    selectedDayOffset = state.selectedDayOffset,
+                    dayPointCounts = state.dayPointCounts,
+                    onSelectDay = viewModel::selectHistoryDay,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
 
@@ -406,6 +450,25 @@ fun StarlightApp(
                         onCenterClick = viewModel::requestCenterOnDevice,
                         onClearClick = viewModel::clearTrackedDevice
                     )
+
+                    AppTab.HISTORY -> HistoryTimelineSheet(
+                        state = state,
+                        onSearchChange = viewModel::onHistorySearchChanged,
+                        onVisitClick = viewModel::focusHistoryVisit,
+                        onExportJson = {
+                            val ok = viewModel.exportHistoryJson(context)
+                            if (!ok) {
+                                scope.launch { snackbarHostState.showSnackbar(exportEmptyMessage) }
+                            }
+                        },
+                        onExportGpx = {
+                            val ok = viewModel.exportHistoryGpx(context)
+                            if (!ok) {
+                                scope.launch { snackbarHostState.showSnackbar(exportEmptyMessage) }
+                            }
+                        },
+                        onClearClick = { showClearHistoryDialog = true }
+                    )
                 }
             }
 
@@ -430,6 +493,23 @@ fun StarlightApp(
                     viewModel.refreshPermissions(context)
                     showPermissionsDialog = false
                 }
+            )
+        }
+
+        if (showClearHistoryDialog) {
+            ClearHistoryDialog(
+                selectedDayLabel = HistoryDateUtils.shortDayChipLabel(state.selectedDayOffset),
+                onClearDay = {
+                    showClearHistoryDialog = false
+                    viewModel.clearSelectedDayHistory()
+                    scope.launch { snackbarHostState.showSnackbar(clearedMessage) }
+                },
+                onClearAll = {
+                    showClearHistoryDialog = false
+                    viewModel.clearAllHistory()
+                    scope.launch { snackbarHostState.showSnackbar(clearedMessage) }
+                },
+                onDismiss = { showClearHistoryDialog = false }
             )
         }
     }

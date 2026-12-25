@@ -27,11 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocationSearching
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.Icon
@@ -333,6 +335,15 @@ fun StarlightBottomBar(
                     onClick = { onSelectTab(AppTab.TRACK) },
                     modifier = Modifier.weight(1f)
                 )
+                TabPillItem(
+                    label = stringResource(R.string.tab_history),
+                    selected = activeTab == AppTab.HISTORY,
+                    selectedIcon = Icons.Filled.History,
+                    unselectedIcon = Icons.Outlined.History,
+                    testTag = "tab_history_button",
+                    onClick = { onSelectTab(AppTab.HISTORY) },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -375,12 +386,12 @@ private fun TabPillItem(
             imageVector = if (selected) selectedIcon else unselectedIcon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
             color = if (selected) InkPrimary else InkSecondary,

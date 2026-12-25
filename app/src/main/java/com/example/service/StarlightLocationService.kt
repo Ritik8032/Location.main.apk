@@ -19,6 +19,7 @@ import com.example.R
 import com.example.data.DeviceCodeUtils
 import com.example.data.LocalPrefsStore
 import com.example.data.LocationFix
+import com.example.data.LocationHistoryStore
 import com.example.data.LocationTracker
 import com.example.data.StarlightRepository
 import com.google.firebase.Firebase
@@ -52,6 +53,7 @@ class StarlightLocationService : Service() {
     private lateinit var locationTracker: LocationTracker
     private lateinit var repository: StarlightRepository
     private lateinit var prefsStore: LocalPrefsStore
+    private lateinit var historyStore: LocationHistoryStore
     private var lastUploadAtMs: Long = 0L
     private var activeCode: String = ""
     private var activeLabel: String = "My Device"
@@ -60,6 +62,7 @@ class StarlightLocationService : Service() {
         super.onCreate()
         locationTracker = LocationTracker(applicationContext)
         prefsStore = LocalPrefsStore(applicationContext)
+        historyStore = LocationHistoryStore.getInstance(applicationContext)
         val db = FirebaseFirestore.getInstance(getString(R.string.firestore_database_id))
         repository = StarlightRepository(db)
         createNotificationChannel()
@@ -143,6 +146,9 @@ class StarlightLocationService : Service() {
                 .collect { fix ->
                     _serviceState.update {
                         it.copy(latestFix = fix, errorMessage = null)
+                    }
+                    serviceScope.launch {
+                        historyStore.recordPoint(fix)
                     }
                     uploadFixThrottled(fix)
                 }

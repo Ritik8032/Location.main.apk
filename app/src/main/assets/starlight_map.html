@@ -2,65 +2,194 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>Starlight Map</title>
 <style>
   :root {
-    --bg: #0B1528;
-    --blue: #2563EB;
+    --bg: #081224;
     --cyan: #22D3EE;
+    --indigo: #6366F1;
     --amber: #FBBF24;
+    --glass: rgba(11, 18, 33, 0.90);
+    --border: rgba(34, 211, 238, 0.48);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
-    width: 100%; height: 100%; overflow: hidden;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
     background: var(--bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     touch-action: none;
     user-select: none;
   }
   #map {
-    position: relative;
-    width: 100%; height: 100%;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
-    background: radial-gradient(circle at 50% 42%, #132544 0%, #0A1324 58%, #070D1A 100%);
+    touch-action: none;
+    background: radial-gradient(circle at 50% 42%, #162B4E 0%, #0B1528 58%, #070C17 100%);
   }
   #grid-canvas {
-    position: absolute; inset: 0;
-    width: 100%; height: 100%;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
     z-index: 1;
   }
   .tile-pane {
-    position: absolute; inset: 0;
+    position: absolute;
+    inset: 0;
     pointer-events: none;
+    overflow: hidden;
   }
   #base-layer { z-index: 2; }
-  #roads-layer { z-index: 3; opacity: 0.92; }
+  #roads-layer { z-index: 3; opacity: 0.90; }
   #labels-layer { z-index: 4; }
   #base-layer.dark-enhance {
-    filter: brightness(1.48) contrast(1.14) saturate(1.18);
+    filter: brightness(1.42) contrast(1.12) saturate(1.15);
+  }
+  #base-layer.osm-dark-fallback {
+    filter: invert(92%) hue-rotate(185deg) brightness(0.92) contrast(1.06) saturate(0.75);
   }
   .map-tile {
     position: absolute;
-    width: 256px; height: 256px;
+    width: 256px;
+    height: 256px;
     border: none;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.24s ease;
-    image-rendering: auto;
+    transition: opacity 0.22s ease;
+    will-change: left, top, opacity;
   }
   .map-tile.loaded { opacity: 1; }
   #overlay-canvas {
-    position: absolute; inset: 0;
-    width: 100%; height: 100%;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
     z-index: 5;
   }
-  #marker-layer {
-    position: absolute; inset: 0;
+  #stops-layer {
+    position: absolute;
+    inset: 0;
     pointer-events: none;
     z-index: 6;
+  }
+  #marker-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 7;
+  }
+  #popup-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9;
+  }
+  .stop-pin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    min-width: 28px;
+    height: 28px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0E7490, #4F46E5);
+    border: 2px solid #FFFFFF;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55), 0 0 12px rgba(34, 211, 238, 0.48);
+    pointer-events: auto;
+    cursor: pointer;
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+  }
+  .stop-pin.selected {
+    transform: translate(-50%, -50%) scale(1.24);
+    background: linear-gradient(135deg, #22D3EE, #6366F1);
+    color: #04121B;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 22px rgba(34, 211, 238, 0.9);
+    z-index: 8;
+  }
+  .stop-popup {
+    position: absolute;
+    transform: translate(-50%, calc(-100% - 22px));
+    min-width: 210px;
+    max-width: 268px;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 10px 12px;
+    color: #F1F5F9;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    pointer-events: auto;
+    display: none;
+  }
+  .stop-popup.visible { display: block; }
+  .stop-popup-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .stop-popup-title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #F8FAFC;
+  }
+  .stop-popup-badge {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    color: #04121B;
+    background: #22D3EE;
+    border-radius: 999px;
+    padding: 2px 7px;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+  .stop-popup-close {
+    background: rgba(148, 163, 184, 0.16);
+    border: none;
+    color: #CBD5E1;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    font-size: 15px;
+    line-height: 1;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .stop-popup-meta {
+    font-size: 11px;
+    color: #CBD5E1;
+    line-height: 1.45;
+  }
+  .stop-popup-duration {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #67E8F9;
+    background: rgba(34, 211, 238, 0.16);
+    border: 1px solid rgba(34, 211, 238, 0.35);
+    border-radius: 999px;
+    padding: 2px 9px;
   }
   .beacon {
     position: absolute;
@@ -70,7 +199,6 @@
     will-change: left, top;
   }
   .beacon.visible { display: block; }
-  /* Soft directional beam cone (Google Maps style) */
   .beacon-cone {
     position: absolute;
     left: 50%; top: 50%;
@@ -149,8 +277,8 @@
   .scale-bar {
     position: absolute;
     left: 12px;
-    bottom: 24px;
-    z-index: 7;
+    top: 130px;
+    z-index: 8;
     pointer-events: none;
     display: flex;
     flex-direction: column;
@@ -169,13 +297,44 @@
     border-top: none;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   }
+  .tile-status-pill {
+    position: absolute;
+    left: 50%;
+    top: 104px;
+    transform: translateX(-50%);
+    z-index: 10;
+    background: rgba(15, 23, 42, 0.90);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #FEF3C7;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    pointer-events: auto;
+  }
+  .tile-status-pill.visible { display: flex; }
+  .tile-retry-btn {
+    border: none;
+    background: rgba(34, 211, 238, 0.2);
+    color: #67E8F9;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
   .attribution {
     position: absolute;
     left: 10px;
-    bottom: 6px;
-    z-index: 7;
+    top: 110px;
+    z-index: 8;
     font-size: 9px;
-    color: rgba(241, 245, 249, 0.85);
+    color: rgba(241, 245, 249, 0.82);
     background: rgba(7, 11, 20, 0.52);
     padding: 2px 6px;
     border-radius: 6px;
@@ -194,6 +353,7 @@
   <div id="roads-layer" class="tile-pane"></div>
   <div id="labels-layer" class="tile-pane"></div>
   <canvas id="overlay-canvas"></canvas>
+  <div id="stops-layer"></div>
   <div id="marker-layer">
     <div id="beacon" class="beacon">
       <div id="beacon-cone" class="beacon-cone"></div>
@@ -202,11 +362,25 @@
       <div id="beacon-label" class="beacon-label">BEACON</div>
     </div>
   </div>
+  <div id="popup-layer">
+    <div id="stop-popup" class="stop-popup">
+      <div class="stop-popup-head">
+        <div id="popup-title" class="stop-popup-title"></div>
+        <button id="popup-close" class="stop-popup-close" aria-label="Close popup">&times;</button>
+      </div>
+      <div id="popup-meta" class="stop-popup-meta"></div>
+      <div id="popup-duration" class="stop-popup-duration"></div>
+    </div>
+  </div>
+  <div id="tile-status" class="tile-status-pill">
+    <span id="tile-status-text">Retrying map tiles...</span>
+    <button id="tile-retry-btn" class="tile-retry-btn">Retry</button>
+  </div>
+  <div id="attribution" class="attribution">&copy; Esri World Imagery &middot; Roads &amp; Places</div>
   <div class="scale-bar">
     <div id="scale-text" class="scale-text">100 m</div>
     <div id="scale-line" class="scale-line" style="width:64px"></div>
   </div>
-  <div id="attribution" class="attribution">&copy; Esri World Imagery &middot; Roads &amp; Places</div>
 </div>
 
 <script>
@@ -215,43 +389,60 @@
   const MIN_ZOOM = 2;
   const MAX_ZOOM = 19;
 
-  // Hybrid Satellite + Roads + Labels (Google Maps Satellite-style, 100% free, no API key)
+  function osmUrl(z, x, y) {
+    const s = ["a", "b", "c"][(x + y) % 3];
+    return `https://${s}.tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  }
+  function cartoDarkUrl(z, x, y) {
+    const s = ["a", "b", "c", "d"][(x + y) & 3];
+    return `https://${s}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`;
+  }
+  function cartoVoyagerUrl(z, x, y) {
+    const s = ["a", "b", "c", "d"][(x + y) & 3];
+    return `https://${s}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+  }
+  function cartoLabelsUrl(z, x, y) {
+    const s = ["a", "b", "c", "d"][(x + y) & 3];
+    return `https://${s}.basemaps.cartocdn.com/dark_only_labels/${z}/${x}/${y}.png`;
+  }
+  function esriImageryUrl(z, x, y) {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  }
+  function esriRoadsUrl(z, x, y) {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/${z}/${y}/${x}`;
+  }
+  function esriLabelsUrl(z, x, y) {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
+  }
+  function esriStreetUrl(z, x, y) {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+  }
+
+  // Reliable free no-key HTTPS layers with automatic multi-provider fallbacks
   const LAYERS = {
     hybrid: {
       enhance: false,
+      osmDarkFallback: false,
       attr: "\u00A9 Esri World Imagery \u00B7 Roads & Places",
-      base: (z, x, y) =>
-        `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
-      roads: (z, x, y) =>
-        `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/${z}/${y}/${x}`,
-      labels: (z, x, y) =>
-        `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
-      labelsFallback: (z, x, y) => {
-        const s = ["a", "b", "c", "d"][(x + y) & 3];
-        return `https://${s}.basemaps.cartocdn.com/dark_only_labels/${z}/${x}/${y}.png`;
-      }
+      baseSources: [esriImageryUrl, cartoVoyagerUrl, osmUrl],
+      roadsSources: [esriRoadsUrl],
+      labelsSources: [esriLabelsUrl, cartoLabelsUrl]
     },
     dark: {
       enhance: true,
+      osmDarkFallback: false,
       attr: "\u00A9 CARTO Dark Matter \u00B7 \u00A9 OpenStreetMap",
-      base: (z, x, y) => {
-        const s = ["a", "b", "c", "d"][(x + y) & 3];
-        return `https://${s}.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}.png`;
-      },
-      roads: null,
-      labels: null,
-      labelsFallback: null
+      baseSources: [cartoDarkUrl, osmUrl, esriImageryUrl],
+      roadsSources: [],
+      labelsSources: []
     },
     street: {
       enhance: false,
-      attr: "\u00A9 OpenStreetMap contributors",
-      base: (z, x, y) => {
-        const s = ["a", "b", "c"][(x + y) % 3];
-        return `https://${s}.tile.openstreetmap.org/${z}/${x}/${y}.png`;
-      },
-      roads: null,
-      labels: null,
-      labelsFallback: null
+      osmDarkFallback: false,
+      attr: "\u00A9 OpenStreetMap \u00B7 CARTO Voyager",
+      baseSources: [osmUrl, cartoVoyagerUrl, esriStreetUrl],
+      roadsSources: [],
+      labelsSources: []
     }
   };
 
@@ -261,9 +452,18 @@
   const roadsLayerEl = document.getElementById("roads-layer");
   const labelsLayerEl = document.getElementById("labels-layer");
   const overlayCanvas = document.getElementById("overlay-canvas");
+  const stopsLayerEl = document.getElementById("stops-layer");
   const beaconEl = document.getElementById("beacon");
   const coneEl = document.getElementById("beacon-cone");
   const labelEl = document.getElementById("beacon-label");
+  const popupEl = document.getElementById("stop-popup");
+  const popupTitleEl = document.getElementById("popup-title");
+  const popupMetaEl = document.getElementById("popup-meta");
+  const popupDurationEl = document.getElementById("popup-duration");
+  const popupCloseBtn = document.getElementById("popup-close");
+  const tileStatusEl = document.getElementById("tile-status");
+  const tileStatusTextEl = document.getElementById("tile-status-text");
+  const tileRetryBtn = document.getElementById("tile-retry-btn");
   const attrEl = document.getElementById("attribution");
   const scaleTextEl = document.getElementById("scale-text");
   const scaleLineEl = document.getElementById("scale-line");
@@ -271,14 +471,18 @@
   const gridCtx = gridCanvas.getContext("2d");
   const overlayCtx = overlayCanvas.getContext("2d");
 
-  let width = window.innerWidth || 360;
-  let height = window.innerHeight || 640;
+  let width = 360;
+  let height = 640;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   let centerLat = 25.2528;
   let centerLng = 85.6238;
   let zoom = 14;
   let layerId = "hybrid";
+  let baseLoadedCount = 0;
+  let baseErrorCount = 0;
+  let activeFallbackIndex = 0;
+  let tileEpoch = 0;
 
   const caches = {
     base: new Map(),
@@ -288,6 +492,10 @@
 
   let device = null;
   let trail = [];
+  let historyPoints = [];
+  let historyStops = [];
+  let selectedStopId = null;
+  let stopEls = new Map();
   let animFrame = null;
   let flyTarget = null;
 
@@ -328,13 +536,14 @@
   }
 
   function resize() {
-    width = mapEl.clientWidth || window.innerWidth || 360;
-    height = mapEl.clientHeight || window.innerHeight || 640;
+    const rect = mapEl.getBoundingClientRect();
+    width = Math.max(120, Math.round(rect.width || window.innerWidth || 360));
+    height = Math.max(120, Math.round(rect.height || window.innerHeight || 640));
     dpr = Math.min(window.devicePixelRatio || 1, 2);
-    gridCanvas.width = width * dpr;
-    gridCanvas.height = height * dpr;
-    overlayCanvas.width = width * dpr;
-    overlayCanvas.height = height * dpr;
+    gridCanvas.width = Math.round(width * dpr);
+    gridCanvas.height = Math.round(height * dpr);
+    overlayCanvas.width = Math.round(width * dpr);
+    overlayCanvas.height = Math.round(height * dpr);
     gridCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     overlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     render();
@@ -362,13 +571,37 @@
     gridCtx.stroke();
   }
 
+  function setTileStatus(visible, text) {
+    if (visible) {
+      tileStatusTextEl.textContent = text;
+      tileStatusEl.classList.add("visible");
+    } else {
+      tileStatusEl.classList.remove("visible");
+    }
+  }
+
   function clearPane(paneEl, cache) {
     paneEl.innerHTML = "";
     cache.clear();
   }
 
-  function renderPane(paneEl, cache, urlFn, fallbackFn, prefix) {
-    if (!urlFn) {
+  function clearAllTiles() {
+    tileEpoch++;
+    baseLoadedCount = 0;
+    baseErrorCount = 0;
+    clearPane(baseLayerEl, caches.base);
+    clearPane(roadsLayerEl, caches.roads);
+    clearPane(labelsLayerEl, caches.labels);
+  }
+
+  function updateLayerCss(layer) {
+    const isUsingOsmFallback = layerId === "dark" && activeFallbackIndex === 1;
+    baseLayerEl.classList.toggle("dark-enhance", !!layer.enhance && !isUsingOsmFallback);
+    baseLayerEl.classList.toggle("osm-dark-fallback", isUsingOsmFallback);
+  }
+
+  function renderPane(paneEl, cache, sources, prefix, isBase) {
+    if (!sources || sources.length === 0) {
       clearPane(paneEl, cache);
       return;
     }
@@ -384,11 +617,13 @@
     const maxTy = Math.min(maxTile - 1, Math.floor((topLeftY + height) / TILE_SIZE) + 1);
 
     const needed = new Set();
+    const myEpoch = tileEpoch;
+    const startIdx = isBase ? Math.min(activeFallbackIndex, sources.length - 1) : 0;
 
     for (let tx = minTx; tx <= maxTx; tx++) {
       for (let ty = minTy; ty <= maxTy; ty++) {
         const wtx = ((tx % maxTile) + maxTile) % maxTile;
-        const key = `${prefix}/${layerId}/${iz}/${tx}/${ty}`;
+        const key = `${prefix}/${layerId}/${startIdx}/${iz}/${tx}/${ty}`;
         needed.add(key);
 
         let img = cache.get(key);
@@ -397,17 +632,48 @@
           img.className = "map-tile";
           img.decoding = "async";
           img.referrerPolicy = "no-referrer-when-downgrade";
-          img.dataset.triedFallback = "0";
-          img.onload = function () { img.classList.add("loaded"); };
-          img.onerror = function () {
-            if (img.dataset.triedFallback === "0" && fallbackFn) {
-              img.dataset.triedFallback = "1";
-              img.src = fallbackFn(iz, wtx, ty);
-            } else {
-              img.style.display = "none";
+          img.dataset.srcIdx = String(startIdx);
+
+          img.onload = function () {
+            if (myEpoch !== tileEpoch) return;
+            img.classList.add("loaded");
+            if (isBase) {
+              baseLoadedCount++;
+              setTileStatus(false, "");
             }
           };
-          img.src = urlFn(iz, wtx, ty);
+
+          img.onerror = function () {
+            if (myEpoch !== tileEpoch) return;
+            const curIdx = parseInt(img.dataset.srcIdx || "0", 10);
+            const nextIdx = curIdx + 1;
+            if (nextIdx < sources.length) {
+              img.dataset.srcIdx = String(nextIdx);
+              if (isBase && layerId === "dark" && nextIdx === 1) {
+                baseLayerEl.classList.remove("dark-enhance");
+                baseLayerEl.classList.add("osm-dark-fallback");
+              }
+              img.src = sources[nextIdx](iz, wtx, ty);
+            } else {
+              img.style.display = "none";
+              if (isBase) {
+                baseErrorCount++;
+                if (baseLoadedCount === 0 && baseErrorCount >= 4) {
+                  if (activeFallbackIndex + 1 < sources.length) {
+                    activeFallbackIndex++;
+                    updateLayerCss(LAYERS[layerId] || LAYERS.hybrid);
+                    setTileStatus(true, "Switched to backup map tiles");
+                    clearPane(baseLayerEl, caches.base);
+                    render();
+                  } else {
+                    setTileStatus(true, "Map tiles unavailable offline");
+                  }
+                }
+              }
+            }
+          };
+
+          img.src = sources[startIdx](iz, wtx, ty);
           cache.set(key, img);
           paneEl.appendChild(img);
         }
@@ -426,7 +692,7 @@
 
   function updateScaleBar() {
     const mpp = metersPerPixel(centerLat, Math.round(zoom));
-    const maxPx = 92;
+    const maxPx = 88;
     const rawMeters = mpp * maxPx;
     const steps = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
     let nice = steps[0];
@@ -435,19 +701,51 @@
     }
     const px = Math.max(28, Math.min(maxPx, Math.round(nice / mpp)));
     scaleLineEl.style.width = px + "px";
-    scaleTextEl.textContent = nice >= 1000 ? (nice / 1000) + " km" : nice + " m";
+    scaleTextEl.textContent = (nice >= 1000 ? (nice / 1000) + " km" : nice + " m") + " \u00B7 z" + Math.round(zoom);
+  }
+
+  function drawPolyline(pts, strokeTop, strokeGlow, widthPx) {
+    if (!pts || pts.length < 2) return;
+    overlayCtx.lineCap = "round";
+    overlayCtx.lineJoin = "round";
+
+    overlayCtx.beginPath();
+    pts.forEach((pt, idx) => {
+      const p = latLngToScreen(pt.lat, pt.lng);
+      if (idx === 0) overlayCtx.moveTo(p.x, p.y);
+      else overlayCtx.lineTo(p.x, p.y);
+    });
+    overlayCtx.strokeStyle = strokeGlow;
+    overlayCtx.lineWidth = widthPx + 5;
+    overlayCtx.stroke();
+
+    overlayCtx.beginPath();
+    pts.forEach((pt, idx) => {
+      const p = latLngToScreen(pt.lat, pt.lng);
+      if (idx === 0) overlayCtx.moveTo(p.x, p.y);
+      else overlayCtx.lineTo(p.x, p.y);
+    });
+    overlayCtx.strokeStyle = strokeTop;
+    overlayCtx.lineWidth = widthPx;
+    overlayCtx.stroke();
   }
 
   function drawOverlay() {
     overlayCtx.clearRect(0, 0, width, height);
 
+    // 7-day / selected day history route polyline
+    if (historyPoints.length >= 2) {
+      drawPolyline(historyPoints, "#22D3EE", "rgba(99, 102, 241, 0.42)", 4);
+    }
+
+    // Live trail polyline
     if (trail.length >= 2) {
       for (let i = 1; i < trail.length; i++) {
         const p0 = latLngToScreen(trail[i - 1].lat, trail[i - 1].lng);
         const p1 = latLngToScreen(trail[i].lat, trail[i].lng);
-        const alpha = (i / trail.length) * 0.92;
+        const alpha = 0.25 + (i / trail.length) * 0.7;
         overlayCtx.strokeStyle = `rgba(34, 211, 238, ${alpha.toFixed(2)})`;
-        overlayCtx.lineWidth = 3 + (i / trail.length) * 2;
+        overlayCtx.lineWidth = 3 + (i / trail.length) * 1.6;
         overlayCtx.lineCap = "round";
         overlayCtx.beginPath();
         overlayCtx.moveTo(p0.x, p0.y);
@@ -456,6 +754,7 @@
       }
     }
 
+    // Accuracy halo for live device marker
     if (device && device.accuracy > 0) {
       const pos = latLngToScreen(device.lat, device.lng);
       const mpp = metersPerPixel(device.lat, Math.round(zoom));
@@ -473,6 +772,83 @@
       overlayCtx.stroke();
     }
   }
+
+  function rebuildStopPins() {
+    stopsLayerEl.innerHTML = "";
+    stopEls.clear();
+    historyStops.forEach((stop) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "stop-pin" + (stop.id === selectedStopId ? " selected" : "");
+      el.textContent = String(stop.stopNumber);
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectAndShowStop(stop, true);
+        if (window.StarlightBridge && window.StarlightBridge.onStopClicked) {
+          window.StarlightBridge.onStopClicked(String(stop.id));
+        }
+      });
+      stopsLayerEl.appendChild(el);
+      stopEls.set(stop.id, el);
+    });
+    updateStopPositions();
+  }
+
+  function updateStopPositions() {
+    historyStops.forEach((stop) => {
+      const el = stopEls.get(stop.id);
+      if (!el) return;
+      const pos = latLngToScreen(stop.lat, stop.lng);
+      el.style.left = pos.x + "px";
+      el.style.top = pos.y + "px";
+      el.classList.toggle("selected", stop.id === selectedStopId);
+    });
+
+    const activeStop = historyStops.find((s) => s.id === selectedStopId);
+    if (activeStop) {
+      const pos = latLngToScreen(activeStop.lat, activeStop.lng);
+      const clampedX = Math.max(122, Math.min(width - 122, pos.x));
+      const clampedY = Math.max(165, Math.min(height - 150, pos.y));
+      popupEl.style.left = clampedX + "px";
+      popupEl.style.top = clampedY + "px";
+      popupEl.classList.add("visible");
+    } else {
+      popupEl.classList.remove("visible");
+    }
+  }
+
+  function selectAndShowStop(stop, doFly) {
+    if (!stop) {
+      selectedStopId = null;
+      popupEl.classList.remove("visible");
+      updateStopPositions();
+      return;
+    }
+    selectedStopId = stop.id;
+    popupTitleEl.innerHTML = "";
+    const badge = document.createElement("span");
+    badge.className = "stop-popup-badge";
+    badge.textContent = "#" + stop.stopNumber;
+    const textNode = document.createTextNode(stop.placeName || (stop.lat.toFixed(4) + ", " + stop.lng.toFixed(4)));
+    popupTitleEl.appendChild(badge);
+    popupTitleEl.appendChild(textNode);
+
+    popupMetaEl.textContent = (stop.dateLabel ? stop.dateLabel + " \u00B7 " : "") + (stop.timeRange || "");
+    popupDurationEl.textContent = "Stayed " + (stop.durationText || "< 1m");
+
+    if (doFly) {
+      flyTo(stop.lat, stop.lng, Math.max(zoom, 16));
+    } else {
+      updateStopPositions();
+    }
+  }
+
+  popupCloseBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    selectedStopId = null;
+    popupEl.classList.remove("visible");
+    updateStopPositions();
+  });
 
   function updateMarker() {
     if (!device) {
@@ -496,12 +872,14 @@
 
   function render() {
     const layer = LAYERS[layerId] || LAYERS.hybrid;
-    baseLayerEl.classList.toggle("dark-enhance", !!layer.enhance);
+    updateLayerCss(layer);
+    attrEl.textContent = layer.attr;
     drawFallbackGrid();
-    renderPane(baseLayerEl, caches.base, layer.base, null, "b");
-    renderPane(roadsLayerEl, caches.roads, layer.roads, null, "r");
-    renderPane(labelsLayerEl, caches.labels, layer.labels, layer.labelsFallback, "l");
+    renderPane(baseLayerEl, caches.base, layer.baseSources, "b", true);
+    renderPane(roadsLayerEl, caches.roads, layer.roadsSources, "r", false);
+    renderPane(labelsLayerEl, caches.labels, layer.labelsSources, "l", false);
     drawOverlay();
+    updateStopPositions();
     updateMarker();
     updateScaleBar();
   }
@@ -520,9 +898,9 @@
       animFrame = null;
       return;
     }
-    centerLat += dx * 0.18;
-    centerLng += dl * 0.18;
-    zoom += dz * 0.18;
+    centerLat += dx * 0.22;
+    centerLng += dl * 0.22;
+    zoom += dz * 0.22;
     render();
     animFrame = requestAnimationFrame(stepAnimation);
   }
@@ -534,6 +912,35 @@
       zoom: targetZoom !== undefined ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, targetZoom)) : zoom
     };
     if (!animFrame) animFrame = requestAnimationFrame(stepAnimation);
+  }
+
+  function fitBounds(pts) {
+    if (!pts || pts.length === 0) return;
+    if (pts.length === 1) {
+      flyTo(pts[0].lat, pts[0].lng, 16);
+      return;
+    }
+    let minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+    pts.forEach((p) => {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      if (p.lng < minLng) minLng = p.lng;
+      if (p.lng > maxLng) maxLng = p.lng;
+    });
+    const cLat = (minLat + maxLat) / 2;
+    const cLng = (minLng + maxLng) / 2;
+    let bestZ = 16;
+    const padW = Math.max(80, width * 0.68);
+    const padH = Math.max(100, height * 0.42);
+    for (let z = 17; z >= MIN_ZOOM; z--) {
+      const a = latLngToWorld(maxLat, minLng, z);
+      const b = latLngToWorld(minLat, maxLng, z);
+      if (Math.abs(b.x - a.x) <= padW && Math.abs(b.y - a.y) <= padH) {
+        bestZ = z;
+        break;
+      }
+    }
+    flyTo(cLat, cLng, bestZ);
   }
 
   let dragging = false;
@@ -556,6 +963,9 @@
   }
 
   mapEl.addEventListener("touchstart", (e) => {
+    if (e.target && e.target.closest && (e.target.closest(".stop-pin") || e.target.closest(".stop-popup") || e.target.closest(".tile-status-pill"))) {
+      return;
+    }
     if (e.touches.length === 1) {
       const now = Date.now();
       if (now - lastTapTime < 280) {
@@ -573,12 +983,14 @@
 
   mapEl.addEventListener("touchmove", (e) => {
     if (e.touches.length === 1 && dragging) {
+      if (e.cancelable) e.preventDefault();
       const nx = e.touches[0].clientX;
       const ny = e.touches[0].clientY;
       panBy(nx - lastX, ny - lastY);
       lastX = nx;
       lastY = ny;
     } else if (e.touches.length === 2) {
+      if (e.cancelable) e.preventDefault();
       const nd = dist(e.touches[0], e.touches[1]);
       if (pinchDist > 0 && Math.abs(nd - pinchDist) > 18) {
         const iz = Math.round(zoom);
@@ -593,11 +1005,14 @@
         }
       }
     }
-  }, { passive: true });
+  }, { passive: false });
 
   mapEl.addEventListener("touchend", () => { dragging = false; pinchDist = 0; }, { passive: true });
 
   mapEl.addEventListener("mousedown", (e) => {
+    if (e.target && e.target.closest && (e.target.closest(".stop-pin") || e.target.closest(".stop-popup") || e.target.closest(".tile-status-pill"))) {
+      return;
+    }
     dragging = true; lastX = e.clientX; lastY = e.clientY;
   });
   window.addEventListener("mousemove", (e) => {
@@ -612,25 +1027,42 @@
     if (next !== iz) { zoom = next; render(); }
   }, { passive: true });
 
+  tileRetryBtn.addEventListener("click", () => {
+    activeFallbackIndex = 0;
+    setTileStatus(false, "");
+    clearAllTiles();
+    render();
+  });
+
   window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", () => setTimeout(resize, 120));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) setTimeout(resize, 80);
+  });
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => resize()).observe(mapEl);
+  }
 
   window.starlight = {
+    invalidateSize: function () {
+      resize();
+      setTimeout(resize, 120);
+    },
     setLayer: function (id) {
-      if (!LAYERS[id] || id === layerId) return;
+      if (!LAYERS[id]) return;
       layerId = id;
-      attrEl.textContent = LAYERS[id].attr;
-      clearPane(baseLayerEl, caches.base);
-      clearPane(roadsLayerEl, caches.roads);
-      clearPane(labelsLayerEl, caches.labels);
+      activeFallbackIndex = 0;
+      setTileStatus(false, "");
+      clearAllTiles();
       render();
     },
     setDevicePosition: function (lat, lng, accuracy, heading, code, isLive, showHeading, autoCenter) {
       const firstFix = !device;
       device = { lat, lng, accuracy, heading, code, isLive, showHeading };
       if (firstFix || autoCenter) {
-        if (firstFix) {
+        if (firstFix && historyPoints.length === 0) {
           centerLat = lat; centerLng = lng; zoom = 16;
-        } else {
+        } else if (autoCenter) {
           flyTo(lat, lng, Math.max(zoom, 16));
           return;
         }
@@ -646,6 +1078,36 @@
         }
       } catch (_) {}
     },
+    setHistoryRoute: function (pointsJson, stopsJson, shouldFit) {
+      try {
+        const pts = JSON.parse(pointsJson);
+        const stps = JSON.parse(stopsJson);
+        historyPoints = Array.isArray(pts) ? pts : [];
+        historyStops = Array.isArray(stps) ? stps : [];
+        if (selectedStopId && !historyStops.some((s) => s.id === selectedStopId)) {
+          selectedStopId = null;
+          popupEl.classList.remove("visible");
+        }
+        rebuildStopPins();
+        drawOverlay();
+        if (shouldFit) {
+          const targets = historyPoints.length > 0 ? historyPoints : historyStops;
+          if (targets.length > 0) fitBounds(targets);
+        }
+      } catch (_) {}
+    },
+    focusStop: function (stopId) {
+      const found = historyStops.find((s) => s.id === stopId);
+      if (found) selectAndShowStop(found, true);
+    },
+    clearHistoryRoute: function () {
+      historyPoints = [];
+      historyStops = [];
+      selectedStopId = null;
+      popupEl.classList.remove("visible");
+      rebuildStopPins();
+      drawOverlay();
+    },
     clearMarker: function () {
       device = null;
       trail = [];
@@ -654,6 +1116,10 @@
     centerOnDevice: function () {
       if (device) {
         flyTo(device.lat, device.lng, 16);
+      } else if (historyPoints.length > 0) {
+        fitBounds(historyPoints);
+      } else if (historyStops.length > 0) {
+        fitBounds(historyStops);
       }
     },
     zoomIn: function () {
@@ -664,6 +1130,7 @@
     }
   };
 
+  setTimeout(resize, 60);
   resize();
 })();
 </script>

@@ -61,7 +61,8 @@ enum class MapLayer(val id: String, val displayName: String) {
 
 enum class AppTab {
     SHARE,
-    TRACK
+    TRACK,
+    HISTORY
 }
 
 sealed interface UiState<out T> {
