@@ -1,0 +1,6 @@
+{
+  "name": "Starlight",
+  "description": "Live personal location sharing and real-time device tracking with unique device codes and a dark starlight map.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

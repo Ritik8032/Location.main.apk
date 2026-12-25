@@ -1,0 +1,145 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDeviceCode(code) {
+      return code is string &&
+             code.size() >= 4 &&
+             code.size() <= 12 &&
+             code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidDevice(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.code is string && isValidDeviceCode(data.code) &&
+             data.label is string && data.label.size() <= 40 &&
+             data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+             data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+             data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100000 &&
+             data.speed is number && data.speed >= 0 && data.speed <= 1000 &&
+             data.heading is number && data.heading >= 0 && data.heading <= 360 &&
+             data.sharing is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserBeaconProfile(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.deviceCode is string && isValidDeviceCode(data.deviceCode) &&
+             data.label is string && data.label.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRecentCode(data) {
+      return data.code is string && isValidDeviceCode(data.code) &&
+             data.label is string && data.label.size() <= 40 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.lastTrackedAt is timestamp && data.lastTrackedAt <= request.time;
+    }
+
+    // Live device beacons addressed by unique shareable code (contains no PII)
+    match /devices/{deviceCode} {
+      allow get: if isSignedIn() && isValidDeviceCode(deviceCode);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidDeviceCode(deviceCode) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().code == deviceCode &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'code', 'label', 'lat', 'lng',
+                         'accuracy', 'speed', 'heading', 'sharing',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'code', 'label', 'lat', 'lng',
+                         'accuracy', 'speed', 'heading', 'sharing',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDevice(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidDeviceCode(deviceCode) &&
+                       isValidDevice(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'label', 'lat', 'lng', 'accuracy', 'speed',
+                         'heading', 'sharing', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidDeviceCode(deviceCode) &&
+                       existing().ownerId == request.auth.uid;
+    }
+
+    // Permanent immutable device code locked per user
+    match /users/{userId}/profile/{docId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && docId == 'beacon';
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       docId == 'beacon' &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerId', 'deviceCode', 'label', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'deviceCode', 'label', 'createdAt', 'updatedAt']) &&
+                       isValidUserBeaconProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       docId == 'beacon' &&
+                       isValidUserBeaconProfile(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().deviceCode == existing().deviceCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Per-user private list of recently tracked device codes
+    match /users/{userId}/recentCodes/{code} {
+      allow get, delete: if isSignedIn() &&
+                             request.auth.uid == userId &&
+                             isValidDeviceCode(code);
+
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidDeviceCode(code) &&
+                       incoming().code == code &&
+                       incoming().keys().hasAll(['code', 'label', 'createdAt', 'lastTrackedAt']) &&
+                       incoming().keys().hasOnly(['code', 'label', 'createdAt', 'lastTrackedAt']) &&
+                       isValidRecentCode(incoming());
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidDeviceCode(code) &&
+                       isValidRecentCode(incoming()) &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['label', 'lastTrackedAt']);
+    }
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "DeviceBeacon": {
+      "title": "DeviceBeacon",
+      "description": "Real-time location beacon broadcast by a Starlight device and addressed by a unique alphanumeric device code.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the device owner who is authorized to update or delete this beacon."
+        },
+        "code": {
+          "type": "string",
+          "description": "Uppercase alphanumeric device code matching the document ID (e.g., ST-8492)."
+        },
+        "label": {
+          "type": "string",
+          "description": "Short display label for the device (max 40 chars)."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude in decimal degrees (-90 to 90)."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude in decimal degrees (-180 to 180)."
+        },
+        "accuracy": {
+          "type": "number",
+          "description": "Horizontal GPS accuracy radius in meters."
+        },
+        "speed": {
+          "type": "number",
+          "description": "Ground speed in meters per second."
+        },
+        "heading": {
+          "type": "number",
+          "description": "Bearing in degrees (0 to 360)."
+        },
+        "sharing": {
+          "type": "boolean",
+          "description": "Whether the device is actively broadcasting live coordinates."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last beacon update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "ownerId",
+        "code",
+        "label",
+        "lat",
+        "lng",
+        "accuracy",
+        "speed",
+        "heading",
+        "sharing",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserBeaconProfile": {
+      "title": "UserBeaconProfile",
+      "description": "Stores a user's permanent, immutable device code so it never changes across restarts or reinstalls.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "deviceCode": {
+          "type": "string",
+          "description": "Permanent unique device code generated once and locked after creation."
+        },
+        "label": {
+          "type": "string",
+          "description": "Display label for the owner's device (max 40 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last profile update timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "ownerId",
+        "deviceCode",
+        "label",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecentCode": {
+      "title": "RecentCode",
+      "description": "A device code recently tracked by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Tracked device code matching the document ID."
+        },
+        "label": {
+          "type": "string",
+          "description": "Optional short nickname for the tracked device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable first-tracked timestamp set via FieldValue.serverTimestamp()."
+        },
+        "lastTrackedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Most recent tracking timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "code",
+        "label",
+        "createdAt",
+        "lastTrackedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/devices/{deviceCode}": {
+      "schema": {
+        "$ref": "#/entities/DeviceBeacon"
+      },
+      "description": "Live location beacons keyed by unique shareable device code. Readable via direct get by signed-in users who know the code; list/write/delete restricted to ownerId."
+    },
+    "/users/{userId}/profile/beacon": {
+      "schema": {
+        "$ref": "#/entities/UserBeaconProfile"
+      },
+      "description": "Permanent locked device code profile for a signed-in user."
+    },
+    "/users/{userId}/recentCodes/{code}": {
+      "schema": {
+        "$ref": "#/entities/RecentCode"
+      },
+      "description": "Private history of device codes recently tracked by a signed-in user."
+    }
+  }
+}
