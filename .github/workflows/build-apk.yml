@@ -46,22 +46,28 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "Using sdkmanager: $SDKMANAGER"
 
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          (yes || true) | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platform-tools" || true
-          "$SDKMANAGER" "platforms;android-37" || "$SDKMANAGER" "platforms;android-37.0" || true
+          "$SDKMANAGER" "platforms;android-37.0" || "$SDKMANAGER" "platforms;android-37" || true
 
       - name: Restore debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -s debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64"
+            echo "Restored debug.keystore from debug.keystore.base64 file."
+          elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
           elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
+            keytool -genkeypair -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated fallback debug.keystore"
+            echo "::warning::Generated a new fallback debug.keystore. For Google Sign-In to work without updating Firebase Console, add the DEBUG_KEYSTORE_BASE64 GitHub Secret from your project's debug.keystore.base64 file."
           fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
       - name: Configure and verify google-services.json
         env:
@@ -73,7 +79,7 @@ jobs:
           fi
 
           if [ ! -s app/google-services.json ]; then
-            echo "::error::app/google-services.json is missing! Download/copy app/google-services.json from your project and add it to app/google-services.json in GitHub, OR add its contents as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
+            echo "::error::app/google-services.json is missing! In AI Studio, open app/google-services.json, copy its full JSON, and save it in GitHub Repo Settings -> Secrets and variables -> Actions -> New repository secret named GOOGLE_SERVICES_JSON (or upload it directly to app/google-services.json in a private repo)."
             exit 1
           fi
 
