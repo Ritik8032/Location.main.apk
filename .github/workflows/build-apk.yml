@@ -63,11 +63,26 @@ jobs:
             echo "Generated fallback debug.keystore"
           fi
 
-      - name: Verify google-services.json
+      - name: Configure and verify google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json is missing; Firebase Sign-In and Firestore will not connect."
+          if [ ! -s app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Wrote app/google-services.json from GOOGLE_SERVICES_JSON secret."
           fi
+
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing! Download/copy app/google-services.json from your project and add it to app/google-services.json in GitHub, OR add its contents as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
+            exit 1
+          fi
+
+          if ! grep -Eq '"client_type"[[:space:]]*:[[:space:]]*3' app/google-services.json; then
+            echo "::error::app/google-services.json is missing the Web OAuth client (client_type: 3) required to generate default_web_client_id."
+            exit 1
+          fi
+
+          echo "Verified app/google-services.json is present and includes Web OAuth client."
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
